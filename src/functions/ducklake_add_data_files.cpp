@@ -962,6 +962,9 @@ DuckLakeDataFile DuckLakeFileProcessor::AddFileToTable(ParquetFileMetadata &file
 				DUCKDB_LOG_ERROR(this->context, "field %d: from_file %d ?= %d from_table", i,
 				                 file.hive_partition_values[i].field_index.index,
 				                 partition_data->fields[i].field_id.index);
+				auto hive_value = file.hive_partition_values[i].hive_value.ToString();
+
+				DUCKDB_LOG_ERROR(this->context, "field %d: hive_value=%s", i, hive_value.c_str());
 				if (file.hive_partition_values[i].field_index.index != partition_data->fields[i].field_id.index) {
 					invalid_partition = true;
 					// break;
