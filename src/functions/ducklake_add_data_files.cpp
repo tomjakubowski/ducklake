@@ -6,6 +6,8 @@
 #include "storage/ducklake_insert.hpp"
 #include "duckdb/common/constants.hpp"
 
+#include "duckdb/logging/logging.hpp"
+
 namespace duckdb {
 
 enum class HivePartitioningType { AUTOMATIC, YES, NO };
@@ -112,9 +114,11 @@ struct ParquetFileMetadata {
 
 struct DuckLakeFileProcessor {
 public:
-	DuckLakeFileProcessor(DuckLakeTransaction &transaction, const DuckLakeAddDataFilesData &bind_data)
+	DuckLakeFileProcessor(DuckLakeTransaction &transaction, const DuckLakeAddDataFilesData &bind_data,
+	                      ClientContext &context)
 	    : transaction(transaction), table(bind_data.table), allow_missing(bind_data.allow_missing),
-	      ignore_extra_columns(bind_data.ignore_extra_columns), hive_partitioning(bind_data.hive_partitioning) {
+	      ignore_extra_columns(bind_data.ignore_extra_columns), hive_partitioning(bind_data.hive_partitioning),
+	      context(context) {
 	}
 
 	vector<DuckLakeDataFile> AddFiles(const vector<string> &globs);
@@ -146,6 +150,8 @@ private:
 	map<string, string> hive_partitions;
 	HivePartitioningType hive_partitioning;
 	unordered_map<string, unique_ptr<ParquetFileMetadata>> parquet_files;
+
+	ClientContext &context;
 };
 
 void DuckLakeFileProcessor::ReadParquetSchema(const string &glob) {
@@ -953,9 +959,12 @@ DuckLakeDataFile DuckLakeFileProcessor::AddFileToTable(ParquetFileMetadata &file
 			invalid_partition = true;
 		} else {
 			for (idx_t i = 0; i < partition_data->fields.size(); i++) {
+				DUCKDB_LOG_ERROR(this->context, "field %d: from_file %d ?= %d from_table", i,
+				                 file.hive_partition_values[i].field_index.index,
+				                 partition_data->fields[i].field_id.index);
 				if (file.hive_partition_values[i].field_index.index != partition_data->fields[i].field_id.index) {
 					invalid_partition = true;
-					break;
+					// break;
 				}
 			}
 		}
@@ -1011,7 +1020,7 @@ static void DuckLakeAddDataFilesExecute(ClientContext &context, TableFunctionInp
 	if (state.finished) {
 		return;
 	}
-	DuckLakeFileProcessor processor(transaction, bind_data);
+	DuckLakeFileProcessor processor(transaction, bind_data, context);
 	auto files_to_add = processor.AddFiles(bind_data.globs);
 	// add the files
 	transaction.AppendFiles(bind_data.table.GetTableId(), std::move(files_to_add));
